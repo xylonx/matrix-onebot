@@ -127,7 +127,7 @@ pub mod schema {
         self_id: String,
 
         #[serde_as(as = "serde_with::TimestampSeconds<i64>")]
-        time: chrono::DateTime<chrono::Utc>,
+        time: chrono::NaiveDateTime,
 
         #[serde(flatten)]
         content: EventContent,

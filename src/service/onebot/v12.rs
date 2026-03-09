@@ -124,7 +124,7 @@ pub mod schema {
         id: String,
 
         #[serde_as(as = "serde_with::TimestampSecondsWithFrac<f64>")]
-        time: chrono::DateTime<chrono::Utc>,
+        time: chrono::NaiveDateTime,
 
         #[serde(flatten)]
         content: EventContent,
@@ -310,7 +310,7 @@ impl Client {
         struct Data {
             message_id: String,
             #[serde_as(as = "serde_with::TimestampMilliSecondsWithFrac<f64>")]
-            time: chrono::DateTime<chrono::Utc>,
+            time: chrono::NaiveDateTime,
         }
 
         let action = Action::SendMessage(ActionSendMessage::Private { user_id, message });
@@ -330,7 +330,7 @@ impl Client {
         struct Data {
             message_id: String,
             #[serde_as(as = "serde_with::TimestampMilliSecondsWithFrac<f64>")]
-            time: chrono::DateTime<chrono::Utc>,
+            time: chrono::NaiveDateTime,
         }
 
         let action = Action::SendMessage(ActionSendMessage::Group { group_id, message });
