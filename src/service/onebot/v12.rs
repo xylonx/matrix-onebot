@@ -341,28 +341,28 @@ impl Client {
 
     #[tracing::instrument(skip(self))]
     pub async fn get_self_info(&self) -> Result<UserInfo> {
-        Ok(self.perform_action(Action::GetSelfInfo).await?)
+        self.perform_action(Action::GetSelfInfo).await
     }
 
     #[tracing::instrument(skip(self))]
     pub async fn get_user_info(&self, user_id: String) -> Result<UserInfo> {
-        Ok(self.perform_action(Action::GetUserInfo { user_id }).await?)
+        self.perform_action(Action::GetUserInfo { user_id }).await
     }
 
     #[tracing::instrument(skip(self))]
     pub async fn get_friend_list(&self) -> Result<Vec<UserInfo>> {
-        Ok(self.perform_action(Action::GetFriendList).await?)
+        self.perform_action(Action::GetFriendList).await
     }
 
     #[tracing::instrument(skip(self))]
     pub async fn get_group_info(&self, group_id: String) -> Result<GroupInfo> {
         let action = Action::GetGroupInfo { group_id };
-        Ok(self.perform_action(action).await?)
+        self.perform_action(action).await
     }
 
     #[tracing::instrument(skip(self))]
     pub async fn get_group_list(&self) -> Result<Vec<GroupInfo>> {
-        Ok(self.perform_action(Action::GetGroupList).await?)
+        self.perform_action(Action::GetGroupList).await
     }
 
     #[tracing::instrument(skip(self))]
@@ -372,12 +372,12 @@ impl Client {
         user_id: String,
     ) -> Result<UserInfo> {
         let action = Action::GetGroupMemberInfo { group_id, user_id };
-        Ok(self.perform_action(action).await?)
+        self.perform_action(action).await
     }
 
     #[tracing::instrument(skip(self))]
     pub async fn get_group_member_list(&self, group_id: String) -> Result<Vec<UserInfo>> {
         let action = Action::GetGroupMemberList { group_id };
-        Ok(self.perform_action(action).await?)
+        self.perform_action(action).await
     }
 }

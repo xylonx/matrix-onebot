@@ -1,5 +1,4 @@
 use anyhow::{Result, bail};
-use axum::http;
 use reqwest::{IntoUrl, Url, header};
 use serde::{Deserialize, de::DeserializeOwned};
 use tracing::{error, info};
@@ -11,7 +10,10 @@ pub mod schema {
     use serde::{Deserialize, Serialize};
     use std::path::PathBuf;
 
+    use crate::service::onebot::utils::QQCustomFace;
+
     /// Messaage Definition
+    #[serde_with::serde_as]
     #[derive(Debug, Clone, Serialize, Deserialize)]
     #[serde(tag = "type", content = "data", rename_all = "snake_case")]
     pub enum Message {
@@ -44,8 +46,13 @@ pub mod schema {
         },
 
         Reply {
+            #[serde_as(as = "serde_with::DisplayFromStr")]
             #[serde(rename = "id")]
-            message_id: i64,
+            message_id: i32,
+        },
+
+        Face {
+            id: QQCustomFace,
         },
     }
 
@@ -95,7 +102,7 @@ pub mod schema {
 
         UploadFile(ActionUploadFile),
 
-        GetMessage { message_id: i64 },
+        GetMessage { message_id: i32 },
 
         GetFile { file_id: String },
     }
@@ -124,13 +131,13 @@ pub mod schema {
     #[serde_with::serde_as]
     #[derive(Debug, Clone, Serialize, Deserialize)]
     pub struct Event {
-        self_id: String,
+        pub self_id: i64,
 
         #[serde_as(as = "serde_with::TimestampSeconds<i64>")]
-        time: chrono::NaiveDateTime,
+        pub time: chrono::NaiveDateTime,
 
         #[serde(flatten)]
-        content: EventContent,
+        pub content: EventContent,
     }
 
     #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -170,7 +177,7 @@ pub mod schema {
 
         FriendRecall {
             user_id: i64,
-            message_id: i64,
+            message_id: i32,
         },
 
         GroupRecall {
@@ -186,7 +193,6 @@ pub mod schema {
         },
 
         GroupIncrease {
-            message_id: i64,
             group_id: i64,
             user_id: i64,
             operator_id: i64,
@@ -309,51 +315,51 @@ impl Client {
     #[tracing::instrument(skip(self))]
     pub async fn get_self_info(&self) -> Result<UserInfo> {
         let endpoint = self.endpoint.clone().join("/get_login_info")?;
-        Ok(self.perform_action(endpoint, Action::GetSelfInfo).await?)
+        self.perform_action(endpoint, Action::GetSelfInfo).await
     }
 
     #[tracing::instrument(skip(self))]
     pub async fn get_user_info(&self, user_id: i64) -> Result<UserInfo> {
         let endpoint = self.endpoint.clone().join("/get_stranger_info")?;
         let action = Action::GetUserInfo { user_id };
-        Ok(self.perform_action(endpoint, action).await?)
+        self.perform_action(endpoint, action).await
     }
 
     #[tracing::instrument(skip(self))]
     pub async fn get_friend_list(&self) -> Result<Vec<UserInfo>> {
         let endpoint = self.endpoint.clone().join("/get_friend_list")?;
-        Ok(self.perform_action(endpoint, Action::GetFriendList).await?)
+        self.perform_action(endpoint, Action::GetFriendList).await
     }
 
     #[tracing::instrument(skip(self))]
     pub async fn get_group_info(&self, group_id: i64) -> Result<GroupInfo> {
         let endpoint = self.endpoint.clone().join("/get_group_info")?;
         let action = Action::GetGroupInfo { group_id };
-        Ok(self.perform_action(endpoint, action).await?)
+        self.perform_action(endpoint, action).await
     }
 
     #[tracing::instrument(skip(self))]
     pub async fn get_group_list(&self) -> Result<Vec<GroupInfo>> {
         let endpoint = self.endpoint.clone().join("/get_group_list")?;
-        Ok(self.perform_action(endpoint, Action::GetGroupList).await?)
+        self.perform_action(endpoint, Action::GetGroupList).await
     }
 
     #[tracing::instrument(skip(self))]
     pub async fn get_group_member_info(&self, group_id: i64, user_id: i64) -> Result<UserInfo> {
         let endpoint = self.endpoint.clone().join("/get_group_member_info")?;
         let action = Action::GetGroupMemberInfo { group_id, user_id };
-        Ok(self.perform_action(endpoint, action).await?)
+        self.perform_action(endpoint, action).await
     }
 
     #[tracing::instrument(skip(self))]
     pub async fn get_group_member_list(&self, group_id: i64) -> Result<Vec<UserInfo>> {
         let endpoint = self.endpoint.clone().join("/get_group_member_list")?;
         let action = Action::GetGroupMemberList { group_id };
-        Ok(self.perform_action(endpoint, action).await?)
+        self.perform_action(endpoint, action).await
     }
 
     #[tracing::instrument(skip(self))]
-    pub async fn get_message(&self, message_id: i64) -> Result<Vec<Message>> {
+    pub async fn get_message(&self, message_id: i32) -> Result<Vec<Message>> {
         #[derive(Debug, Clone, Deserialize)]
         struct Data {
             message: Vec<Message>,
