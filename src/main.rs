@@ -1,4 +1,5 @@
 mod api;
+mod db;
 mod service;
 mod settings;
 
@@ -47,6 +48,8 @@ async fn main() -> Result<()> {
 
     let pool = sqlx::PgPool::connect(&setting.database.uri).await?;
     let matrix_client = service::matrix::MatrixClient::new();
+
+    sqlx::migrate!().run(&pool).await?;
 
     let state = api::state::AppState::new(pool, setting.matrix.hs_token, matrix_client);
 
