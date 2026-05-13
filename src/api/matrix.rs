@@ -1,17 +1,35 @@
 use axum::{
+    Extension, RequestExt, Router,
     body::Bytes,
-    extract::{FromRequest, FromRequestParts, Json, Path, Request, State},
+    extract::{FromRequest, FromRequestParts, Json, Path, Request},
     http,
-    middleware::Next,
+    middleware::{self, Next},
     response::{ErrorResponse, IntoResponse, Response},
+    routing::{get, put},
+};
+use axum_extra::{
+    TypedHeader,
+    headers::{Authorization, authorization::Bearer},
 };
 use ruma::api::{
     IncomingRequest,
     appservice::{event::push_events, query},
 };
+use tower::ServiceBuilder;
 use tracing::error;
 
-use crate::api::state::AppState;
+use crate::api::state::{AppState, StateExtractor};
+
+pub fn router() -> Router {
+    Router::new()
+        .route("/_matrix/app/v1/users/:user_id", get(user))
+        .route("/_matrix/app/v1/rooms/:room_id", get(room))
+        .route("/_matrix/app/v1/transactions/:txn_id", put(transaction))
+        .route("/users/:user_id", get(user))
+        .route("/rooms/:room_id", get(room))
+        .route("/transactions/:txn_id", put(transaction))
+        .route_layer(ServiceBuilder::new().layer(middleware::from_fn(validate_access_token)))
+}
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct MatrixRequest<T>(T);
@@ -42,29 +60,30 @@ where
     }
 }
 
+#[derive(Debug, FromRequestParts)]
+struct AuthHeaderExtractor {
+    state: Extension<AppState>,
+    bearer: TypedHeader<Authorization<Bearer>>,
+}
+
 pub async fn validate_access_token(
-    State(state): State<AppState>,
-    req: Request,
+    mut req: Request,
     next: Next,
 ) -> Result<Response, ErrorResponse> {
-    let bearer = format!("Bearer {}", state.hs_token);
-    match req.headers().get(http::header::AUTHORIZATION) {
-        Some(auth) if auth.to_str().map(|h| h == bearer).unwrap_or(false) => {
-            Ok(next.run(req).await)
-        }
-        _ => {
-            let status_code = http::StatusCode::UNAUTHORIZED;
-            let message = serde_json:: json!({
-                "code": status_code.as_u16(),
-                "message": "UNAUTHORIZED",
-            });
-            Err((status_code, Json(message)).into())
-        }
+    let AuthHeaderExtractor { state, bearer } = req.extract_parts::<AuthHeaderExtractor>().await?;
+    let token = bearer.token();
+    if token.is_empty() || token != state.hs_token {
+        let status_code = http::StatusCode::UNAUTHORIZED;
+        let message = serde_json:: json!({
+            "code": status_code.as_u16(),
+            "message": "UNAUTHORIZED",
+        });
+        return Err((status_code, Json(message)).into());
     }
+    Ok(next.run(req).await)
 }
 
 pub async fn user(
-    State(state): State<AppState>,
     MatrixRequest(request): MatrixRequest<query::query_user_id::v1::Request>,
 ) -> impl IntoResponse {
     // if let Some(user_exists) = appservice.event_handler.users.lock().await.as_mut() {
@@ -79,7 +98,7 @@ pub async fn user(
 }
 
 pub async fn room(
-    State(state): State<AppState>,
+    StateExtractor { state }: StateExtractor,
     MatrixRequest(request): MatrixRequest<query::query_room_alias::v1::Request>,
 ) {
     // if let Some(room_exists) = appservice.event_handler.rooms.lock().await.as_mut() {
@@ -93,7 +112,7 @@ pub async fn room(
     // }
 }
 pub async fn transaction(
-    State(state): State<AppState>,
+    StateExtractor { state }: StateExtractor,
     MatrixRequest(request): MatrixRequest<push_events::v1::Request>,
 ) {
     // match appservice.receive_transaction(request).await {

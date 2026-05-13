@@ -2,7 +2,7 @@ use anyhow::Result;
 
 use crate::db::schema;
 
-pub async fn get_user_by_mxid(pool: &sqlx::PgPool, mxid: String) -> Result<Option<schema::User>> {
+pub async fn get_user_by_mxid(pool: &sqlx::PgPool, mxid: &str) -> Result<Option<schema::User>> {
     Ok(sqlx::query_as!(
         schema::User,
         r#"SELECT * FROM "user" WHERE "mx_user_id" = $1 "#,
@@ -14,7 +14,7 @@ pub async fn get_user_by_mxid(pool: &sqlx::PgPool, mxid: String) -> Result<Optio
 
 pub async fn get_user_by_onebot_id(
     pool: &sqlx::PgPool,
-    onebot_id: String,
+    onebot_id: &str,
 ) -> Result<Option<schema::User>> {
     Ok(sqlx::query_as!(
         schema::User,

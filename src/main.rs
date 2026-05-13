@@ -47,13 +47,20 @@ async fn main() -> Result<()> {
         .init();
 
     let pool = sqlx::PgPool::connect(&setting.database.uri).await?;
-    let matrix_client = service::matrix::MatrixClient::new();
 
     sqlx::migrate!().run(&pool).await?;
 
-    let state = api::state::AppState::new(pool, setting.matrix.hs_token, matrix_client);
-
-    serve(state, setting.application.addr, setting.application.timeout).await
+    Ok(())
+    // let matrix_client = service::matrix::MatrixClient::new(
+    //     "".parse()?,
+    //     Some(device_id!("").to_owned()),
+    //     "admin".to_string(),
+    //     Namespaces::new(),
+    // )?;
+    //
+    // let state = api::state::AppState::new(pool, setting.matrix.hs_token, matrix_client);
+    //
+    // serve(state, setting.application.addr, setting.application.timeout).await
 }
 
 pub async fn serve(

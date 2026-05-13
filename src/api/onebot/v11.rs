@@ -1,28 +1,47 @@
-use axum::{Router, extract::State, http::status, response::IntoResponse, routing::post};
+use anyhow::Result;
+use axum::{
+    Extension, Router,
+    extract::{FromRequestParts, Request},
+    http::status,
+    middleware::{self, Next},
+    response::{ErrorResponse, IntoResponse, Response},
+    routing::post,
+};
 use tracing::{debug, error, info, instrument};
 
 use crate::{api::state::AppState, service::onebot::v11};
 
-pub fn router() -> Router<AppState> {
-    Router::new().route("/onebot/v11", post(handle_event))
+#[derive(Debug, FromRequestParts)]
+struct AuthInstanceExtractor {
+    #[from_request(via(Extension))]
+    pub state: AppState,
+    // TODO(xylonx): onebot v11 instance
 }
 
-async fn handle_event(State(state): State<AppState>, body: String) -> axum::response::Response {
+pub fn router() -> Router {
+    Router::new()
+        .route("/onebot/{id}/v11", post(handle_event))
+        .route_layer(middleware::from_fn(extract_instance_middleware))
+}
+
+async fn extract_instance_middleware(mut req: Request, next: Next) -> Response {
+    // TODO(xylonx): extract onebot instance from the instance id
+    todo!()
+}
+
+async fn handle_event(
+    AuthInstanceExtractor { state }: AuthInstanceExtractor,
+    body: String,
+) -> Result<Response, ErrorResponse> {
     debug!(body = body, "Received OntBot11 HTTP Request");
 
     let event = match serde_json::from_str::<v11::schema::Event>(&body) {
         Ok(data) => data,
         Err(e) => {
             error!(error = e.to_string(), "Failed to parse onebot11 POST body");
-
-            state
-                .matrix_client
-                .send_admin_message(format!(
-                    "Failed to parse onebot11 POST body:\nerr={e}\n{body}"
-                ))
-                .await;
-
-            return (status::StatusCode::BAD_REQUEST, "{}").into_response();
+            return Err((status::StatusCode::BAD_REQUEST, "{}")
+                .into_response()
+                .into());
         }
     };
 
@@ -38,18 +57,18 @@ async fn handle_event(State(state): State<AppState>, body: String) -> axum::resp
         v11::schema::EventContent::Notice(event) => handle_notice_event(state, event).await,
         v11::schema::EventContent::Request => {
             error!("Request event is not supported for onebot11 now");
-            state
-                .matrix_client
-                .send_admin_message(format!(
-                    "Request event is not supported for onebot11\n{:?}",
-                    event
-                ))
-                .await;
+            // state
+            //     .matrix_appservice
+            //     .send_admin_message(format!(
+            //         "Request event is not supported for onebot11\n{:?}",
+            //         event
+            //     ))
+            //     .await;
         }
     };
 
     // (status::StatusCode::OK,).into_response()
-    "{}".into_response()
+    Ok("{}".into_response())
 }
 
 #[instrument(skip(_state))]

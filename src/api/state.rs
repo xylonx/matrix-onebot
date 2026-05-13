@@ -1,6 +1,8 @@
 use std::{ops::Deref, sync::Arc};
 
-use crate::service::matrix::MatrixClient;
+use axum::{Extension, extract::FromRequestParts};
+
+use crate::service::matrix::MatrixAppService;
 
 #[derive(Debug, Clone)]
 pub struct AppState(Arc<AppStateInner>);
@@ -14,11 +16,11 @@ impl Deref for AppState {
 }
 
 impl AppState {
-    pub fn new(pool: sqlx::PgPool, hs_token: String, matrix_client: MatrixClient) -> Self {
+    pub fn new(pool: sqlx::PgPool, hs_token: String, matrix_appservice: MatrixAppService) -> Self {
         Self(Arc::new(AppStateInner {
             pool,
             hs_token,
-            matrix_client,
+            matrix_appservice,
         }))
     }
 }
@@ -28,9 +30,12 @@ pub struct AppStateInner {
     /// Database related fields
     pub pool: sqlx::PgPool,
 
-    /// Matrix client
     pub hs_token: String,
-    pub matrix_client: MatrixClient,
-    // Onebot 11 related fields
-    // pub onebot11_secret: Option<String>,
+    pub matrix_appservice: MatrixAppService,
+}
+
+#[derive(Debug, FromRequestParts)]
+pub struct StateExtractor {
+    #[from_request(via(Extension))]
+    pub state: AppState,
 }
