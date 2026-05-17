@@ -1,6 +1,7 @@
 mod api;
 mod db;
 mod error;
+mod handler;
 mod service;
 mod settings;
 
@@ -53,7 +54,6 @@ async fn main() {
 
     sqlx::migrate!().run(&pool).await.unwrap();
 
-    // let appservice = matrixApp
     let appservice = service::matrix::MatrixAppService::new(
         setting.matrix.homeserver_url.parse().unwrap(),
         setting.matrix.server_name.parse().unwrap(),
@@ -65,6 +65,14 @@ async fn main() {
         setting.matrix.namespaces,
     )
     .unwrap();
+
+    // ensure sender exists
+    {
+        let sender = appservice.sender().await.unwrap();
+        info!(?sender, "try to register sender to ensure it exists");
+        sender.register().await.unwrap();
+    }
+
     let state = api::state::AppState::new(pool, setting.matrix.hs_token, appservice);
 
     serve(state, setting.application.addr, setting.application.timeout).await

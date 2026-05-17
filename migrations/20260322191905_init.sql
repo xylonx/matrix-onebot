@@ -21,7 +21,8 @@ CREATE TABLE "portal" (
     "mx_room_id" TEXT NOT NULL,
     "mx_room_alias" TEXT NOT NULL,
     "onebot_platform" TEXT NOT NULL,
-    "onebot_room_id" TEXT NOT NULL
+    "onebot_room_id" TEXT NOT NULL,
+    "onebot_room_type" TEXT NOT NULL
 );
 
 CREATE UNIQUE INDEX "idx_mx_room_id" ON "portal" ("mx_room_id");
@@ -51,7 +52,9 @@ CREATE TABLE "onebot_instance" (
     "deleted_at" TIMESTAMP WITH TIME ZONE,
     "protocol" TEXT NOT NULL,
     "platform" TEXT NOT NULL,
-    "action_token" TEXT NOT NULL,
-    "event_token" TEXT NOT NULL,
+    "owner_id" TEXT NOT NULL,
+    "endpoint" TEXT NOT NULL,
+    "action_token" TEXT,
+    "event_token" TEXT,
     CONSTRAINT onebot_instance_pkey PRIMARY KEY ("id")
 );

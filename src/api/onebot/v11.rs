@@ -1,29 +1,25 @@
+use std::sync::Arc;
+
 use axum::response::{IntoResponse, Response};
-use dashmap::mapref::one::Ref;
-use ruma::OwnedUserId;
-use tracing::{instrument, warn};
+use tracing::{info, instrument, warn};
 
 use crate::{
-    api::{onebot::AuthStateExtractor, state::AppState},
-    db::{
-        puppet::{get_puppet_by_mx_user_id, insert_puppet},
-        schema::{OnebotInstance, Puppet},
-    },
+    api::state::AppState,
+    db::schema::OnebotInstance,
     error::Result,
-    service::{
-        matrix::ghost::Ghost,
-        onebot::v11::schema::{Event, EventContent, EventMessage, EventMeta, EventNotice},
-    },
+    handler::{portal::PortalHandler, puppet::PuppetHandler, transaction::V11TransactionHandler},
+    service::onebot::v11::schema::{Event, EventContent, EventMessage, EventMeta, EventNotice},
 };
 
 pub async fn handle_event(
-    AuthStateExtractor { state, auth }: AuthStateExtractor,
+    state: AppState,
+    instance: Arc<OnebotInstance>,
     event: Event,
 ) -> Result<Response> {
     match event.content {
-        EventContent::Meta(event) => handle_meta_event(state, auth.instance, event).await?,
-        EventContent::Message(event) => handle_message_event(state, auth.instance, event).await?,
-        EventContent::Notice(event) => handle_notice_event(state, auth.instance, event).await?,
+        EventContent::Meta(event) => handle_meta_event(state, instance, event).await?,
+        EventContent::Message(event) => handle_message_event(state, instance, event).await?,
+        EventContent::Notice(event) => handle_notice_event(state, instance, event).await?,
         EventContent::Request => {
             warn!(?event, "Request event is not supported for onebot v11 now");
         }
@@ -35,7 +31,7 @@ pub async fn handle_event(
 #[instrument(skip(state))]
 async fn handle_meta_event(
     state: AppState,
-    instance: OnebotInstance,
+    instance: Arc<OnebotInstance>,
     event: EventMeta,
 ) -> Result<()> {
     Ok(())
@@ -44,29 +40,44 @@ async fn handle_meta_event(
 #[instrument(skip(state))]
 async fn handle_message_event(
     state: AppState,
-    instance: OnebotInstance,
+    ins: Arc<OnebotInstance>,
     event: EventMessage,
 ) -> Result<()> {
+    let puppet_handler = PuppetHandler::new(
+        state.pool.clone(),
+        state.matrix_appservice.clone(),
+        ins.clone(),
+    );
+    let portal_handler = PortalHandler::new(
+        state.pool.clone(),
+        state.matrix_appservice.clone(),
+        ins.clone(),
+    );
+    let transaction_handler = V11TransactionHandler::new(
+        state.pool.clone(),
+        state.matrix_appservice.clone(),
+        ins.clone(),
+    );
+
     match event {
-        EventMessage::Private {
-            message_id,
-            raw_message,
-            user_id,
-            message,
-        } => {
-            let (puppet, ghost) = ensure_ghost_exist(&state, &instance, &user_id).await?;
+        EventMessage::Private(msg) => {
+            let uid = msg.user_id.to_string();
+            let ghost = puppet_handler.ensure_ghost(&uid).await?;
+            let portal = portal_handler.ensure_private_portal(&uid, &ghost).await?;
+            transaction_handler
+                .proxy_onebot_private_messages(&ghost, &portal.mx_room_id, msg)
+                .await?;
         }
-        EventMessage::Group {
-            message_id,
-            raw_message,
-            group_id,
-            user_id,
-            message,
-        } => {
-            let ob_uid = user_id.to_string();
-            let (puppet, ghost) = ensure_ghost_exist(&state, &instance, &ob_uid).await?;
+
+        EventMessage::Group(msg) => {
+            let (uid, gid) = (msg.user_id.to_string(), msg.group_id.to_string());
+            let ghost = puppet_handler.ensure_ghost(&uid).await?;
+            let portal = portal_handler.ensure_group_portal(&gid, &ghost).await?;
+            transaction_handler
+                .proxy_onebot_group_messages(&ghost, &portal.mx_room_id, msg)
+                .await?;
         }
-    }
+    };
 
     Ok(())
 }
@@ -74,30 +85,9 @@ async fn handle_message_event(
 #[instrument(skip(state))]
 async fn handle_notice_event(
     state: AppState,
-    instance: OnebotInstance,
+    instance: Arc<OnebotInstance>,
     event: EventNotice,
 ) -> Result<()> {
+    info!(?event, "received event notice");
     Ok(())
-}
-
-async fn ensure_ghost_exist<'a>(
-    state: &'a AppState,
-    instance: &OnebotInstance,
-    ob_id: &str,
-) -> Result<(Puppet, Ref<'a, OwnedUserId, Ghost>)> {
-    let mx_id = state
-        .matrix_appservice
-        .puppet_mx_user_id(&instance, ob_id)?;
-
-    let ghost = state.matrix_appservice.new_ghost(&mx_id).await?;
-    match get_puppet_by_mx_user_id(&state.pool, &mx_id).await? {
-        Some(user) => Ok((user, ghost)),
-        None => {
-            // User does not exist. Register it first
-            ghost.register().await?;
-            // Then insert the puppet mapping
-            let puppet = insert_puppet(&state.pool, &mx_id, &instance.platform, ob_id).await?;
-            Ok((puppet, ghost))
-        }
-    }
 }

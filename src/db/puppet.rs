@@ -7,12 +7,14 @@ pub async fn get_puppet_by_mx_user_id(
     mx_user_id: &UserId,
 ) -> Result<Option<schema::Puppet>, sqlx::Error> {
     sqlx::query_as!(
-        schema::Puppet,
+        schema::PuppetRow,
         r#"SELECT * FROM puppet WHERE mx_user_id = $1 AND deleted_at IS NULL"#,
         mx_user_id.as_str(),
     )
     .fetch_optional(pool)
-    .await
+    .await?
+    .map(TryInto::try_into)
+    .transpose()
 }
 
 pub async fn get_user_by_onebot_id(
@@ -20,12 +22,14 @@ pub async fn get_user_by_onebot_id(
     onebot_id: &str,
 ) -> Result<Option<schema::Puppet>, sqlx::Error> {
     sqlx::query_as!(
-        schema::Puppet,
+        schema::PuppetRow,
         r#"SELECT * FROM puppet WHERE onebot_user_id = $1 AND deleted_at IS NULL"#,
         onebot_id
     )
     .fetch_optional(pool)
-    .await
+    .await?
+    .map(TryInto::try_into)
+    .transpose()
 }
 
 pub async fn insert_puppet(
@@ -35,7 +39,7 @@ pub async fn insert_puppet(
     onebot_user_id: &str,
 ) -> Result<schema::Puppet, sqlx::Error> {
     sqlx::query_as!(
-        schema::Puppet,
+        schema::PuppetRow,
         r#"
         INSERT INTO puppet (mx_user_id, onebot_platform, onebot_user_id)
         VALUES ($1, $2, $3)
@@ -46,5 +50,6 @@ pub async fn insert_puppet(
         onebot_user_id
     )
     .fetch_one(pool)
-    .await
+    .await?
+    .try_into()
 }

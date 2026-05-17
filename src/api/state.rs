@@ -20,7 +20,7 @@ impl AppState {
         Self(Arc::new(AppStateInner {
             pool,
             hs_token,
-            matrix_appservice,
+            matrix_appservice: Arc::new(matrix_appservice),
         }))
     }
 }
@@ -31,7 +31,7 @@ pub struct AppStateInner {
     pub pool: sqlx::PgPool,
 
     pub hs_token: String,
-    pub matrix_appservice: MatrixAppService,
+    pub matrix_appservice: Arc<MatrixAppService>,
 }
 
 #[derive(Debug, FromRequestParts)]

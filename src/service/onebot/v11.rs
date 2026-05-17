@@ -9,6 +9,7 @@ use crate::error::{Error, Result};
 pub mod schema {
     use reqwest::Url;
     use serde::{Deserialize, Serialize};
+    use serde_json::Value;
     use std::path::PathBuf;
 
     use crate::service::onebot::utils::QQCustomFace;
@@ -70,15 +71,15 @@ pub mod schema {
     /// User Definition
     #[derive(Debug, Clone, Deserialize)]
     pub struct UserInfo {
-        user_id: i64,
-        nickname: String,
-        user_remark: Option<String>,
+        pub user_id: i64,
+        pub nickname: String,
+        pub user_remark: Option<String>,
     }
 
     #[derive(Debug, Clone, Deserialize)]
     pub struct GroupInfo {
-        group_id: i64,
-        group_name: String,
+        pub group_id: i64,
+        pub group_name: String,
     }
 
     /// MessageAction is the body shape when sending HTTP request to onebot
@@ -146,6 +147,7 @@ pub mod schema {
     pub enum EventContent {
         #[serde(rename = "meta_event")]
         Meta(EventMeta),
+        #[serde(alias = "message_sent")]
         Message(EventMessage),
         Notice(EventNotice),
         Request,
@@ -198,33 +200,37 @@ pub mod schema {
             user_id: i64,
             operator_id: i64,
         },
+
+        #[serde(untagged)]
+        Others(Value),
     }
 
     #[derive(Debug, Clone, Serialize, Deserialize)]
     #[serde(tag = "message_type", rename_all = "snake_case")]
     pub enum EventMessage {
-        Private {
-            message_id: i32,
+        Private(EventPrivateMessage),
+        Group(EventGroupMessage),
+    }
 
-            raw_message: String,
+    #[derive(Debug, Clone, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    pub struct EventPrivateMessage {
+        pub message_id: i32,
+        #[serde(default)]
+        pub raw_message: String,
+        pub user_id: i64,
+        pub message: Vec<Message>,
+    }
 
-            user_id: String,
-
-            message: Vec<Message>,
-        },
-
-        Group {
-            message_id: i32,
-
-            #[serde(default)]
-            raw_message: String,
-
-            group_id: i64,
-
-            user_id: i64,
-
-            message: Vec<Message>,
-        },
+    #[derive(Debug, Clone, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    pub struct EventGroupMessage {
+        pub message_id: i32,
+        #[serde(default)]
+        pub raw_message: String,
+        pub group_id: i64,
+        pub user_id: i64,
+        pub message: Vec<Message>,
     }
 }
 
@@ -235,7 +241,6 @@ pub struct Client {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Response<T> {
-    status: String,
     #[serde(rename = "retcode")]
     code: i64,
     data: T,
@@ -277,10 +282,10 @@ impl Client {
             0 => Ok(resp.data),
             _ => {
                 error!(resp.code, ?action, "Error occurred when perform_action");
-                return Err(Error::HttpRequest(format!(
+                Err(Error::HttpRequest(format!(
                     "Error occurred when performing action: code = {:?}, action = {:?}",
                     resp.code, action
-                )));
+                )))
             }
         }
     }

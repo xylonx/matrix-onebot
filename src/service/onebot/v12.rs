@@ -61,16 +61,16 @@ pub mod schema {
     /// User Definition
     #[derive(Debug, Clone, Deserialize)]
     pub struct UserInfo {
-        user_id: String,
-        user_name: String,
-        user_displayname: Option<String>,
-        user_remark: Option<String>,
+        pub user_id: String,
+        pub user_name: String,
+        pub user_displayname: Option<String>,
+        pub user_remark: Option<String>,
     }
 
     #[derive(Debug, Clone, Deserialize)]
     pub struct GroupInfo {
-        group_id: String,
-        group_name: String,
+        pub group_id: String,
+        pub group_name: String,
     }
 
     /// MessageAction is the body shape when sending HTTP request to onebot

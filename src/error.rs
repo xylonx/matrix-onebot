@@ -23,6 +23,9 @@ pub enum Error {
     #[error("Request body bytes extraction error: {0}")]
     Bytes(#[from] axum::extract::rejection::BytesRejection),
 
+    #[error("Request body string extraction error: {0}")]
+    String(#[from] axum::extract::rejection::StringRejection),
+
     #[error("Failed to convert http request to Matrix request: {0}")]
     RumaHttpRequest(#[from] ruma::api::error::FromHttpRequestError),
 
@@ -48,7 +51,10 @@ pub enum Error {
     RoomNotExist(String),
 
     #[error("Failed to parse ruma id: {0}")]
-    RumaIdParseError(#[from] ruma::IdParseError),
+    RumaIdParse(#[from] ruma::IdParseError),
+
+    #[error("Failed to parse int: {0}")]
+    Parse(#[from] std::num::ParseIntError),
 
     #[error("Regex error: {0}")]
     Regex(#[from] regex::Error),
@@ -60,7 +66,7 @@ pub enum Error {
     HttpRequest(String),
 
     #[error("Matrix client error: {0}")]
-    MatrixClient(#[from] matrix_sdk::ClientBuildError),
+    MatrixClient(#[from] Box<matrix_sdk::ClientBuildError>),
 
     #[error("Matrix error: {0}")]
     Matrix(#[from] matrix_sdk::Error),
