@@ -1,17 +1,18 @@
 mod api;
 mod db;
+mod error;
 mod service;
 mod settings;
 
 use std::path::PathBuf;
 
-use anyhow::Result;
+use axum::{Extension, extract::Request};
 use clap::Parser;
 use config::Config;
 use tokio::signal;
 use tower::ServiceBuilder;
 use tower_http::{cors::CorsLayer, timeout::TimeoutLayer, trace::TraceLayer};
-use tracing::info;
+use tracing::{debug_span, info};
 use tracing_subscriber::{EnvFilter, fmt, layer::SubscriberExt, util::SubscriberInitExt};
 
 #[derive(Debug, clap::Parser)]
@@ -22,7 +23,7 @@ struct CliArgs {
 }
 
 #[tokio::main]
-async fn main() -> Result<()> {
+async fn main() {
     let args = CliArgs::parse();
 
     let mut config_builder = Config::builder().add_source(config::Environment::with_prefix("MXOB"));
@@ -30,8 +31,10 @@ async fn main() -> Result<()> {
         config_builder = config_builder.add_source(config::File::from(config_file));
     }
     let setting = config_builder
-        .build()?
-        .try_deserialize::<settings::Settings>()?;
+        .build()
+        .unwrap()
+        .try_deserialize::<settings::Settings>()
+        .unwrap();
 
     let file_appender =
         tracing_appender::rolling::daily(setting.application.log_dir, setting.application.log_file);
@@ -46,33 +49,45 @@ async fn main() -> Result<()> {
         .with(EnvFilter::from_default_env())
         .init();
 
-    let pool = sqlx::PgPool::connect(&setting.database.uri).await?;
+    let pool = sqlx::PgPool::connect(&setting.database.uri).await.unwrap();
 
-    sqlx::migrate!().run(&pool).await?;
+    sqlx::migrate!().run(&pool).await.unwrap();
 
-    Ok(())
-    // let matrix_client = service::matrix::MatrixClient::new(
-    //     "".parse()?,
-    //     Some(device_id!("").to_owned()),
-    //     "admin".to_string(),
-    //     Namespaces::new(),
-    // )?;
-    //
-    // let state = api::state::AppState::new(pool, setting.matrix.hs_token, matrix_client);
-    //
-    // serve(state, setting.application.addr, setting.application.timeout).await
+    // let appservice = matrixApp
+    let appservice = service::matrix::MatrixAppService::new(
+        setting.matrix.homeserver_url.parse().unwrap(),
+        setting.matrix.server_name.parse().unwrap(),
+        setting.matrix.as_token,
+        setting.matrix.device_id.into(),
+        setting.matrix.sender_localpart,
+        setting.matrix.user_prefix,
+        setting.matrix.room_alias_prefix,
+        setting.matrix.namespaces,
+    )
+    .unwrap();
+    let state = api::state::AppState::new(pool, setting.matrix.hs_token, appservice);
+
+    serve(state, setting.application.addr, setting.application.timeout).await
 }
 
-pub async fn serve(
-    state: api::state::AppState,
-    addr: String,
-    timeout: std::time::Duration,
-) -> anyhow::Result<()> {
-    let api_router = api::router(state);
+pub async fn serve(state: api::state::AppState, addr: String, timeout: std::time::Duration) {
+    let api_router = api::router();
 
     let app = api_router.layer(
         ServiceBuilder::new()
-            .layer(TraceLayer::new_for_http())
+            .layer(Extension(state))
+            .layer(TraceLayer::new_for_http().make_span_with(|req: &Request| {
+                debug_span!(
+                    "request",
+                    method = %req.method(),
+                    uri = %req.uri(),
+                    path = req.uri().path(),
+                    version = ?req.version(),
+                    trace_id = %uuid::Uuid::new_v4(),
+                    headers = ?req.headers(),
+                    user_id = tracing::field::Empty,
+                )
+            }))
             .layer(TimeoutLayer::with_status_code(
                 axum::http::StatusCode::REQUEST_TIMEOUT,
                 timeout,
@@ -80,12 +95,12 @@ pub async fn serve(
             .layer(CorsLayer::new()),
     );
 
-    let listener = tokio::net::TcpListener::bind(addr).await?;
-    info!("Listening on {}", listener.local_addr()?);
+    let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
+    info!("Listening on {}", listener.local_addr().unwrap());
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
-        .await?;
-    Ok(())
+        .await
+        .unwrap()
 }
 
 async fn shutdown_signal() {

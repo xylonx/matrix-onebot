@@ -1,5 +1,7 @@
 use std::path::PathBuf;
 
+use ruma::api::appservice::Namespaces;
+
 #[derive(Debug, serde::Deserialize)]
 pub struct Settings {
     pub application: ApplicationSettings,
@@ -28,7 +30,13 @@ pub struct DBSettings {
 
 #[derive(Debug, serde::Deserialize)]
 pub struct MatrixSettings {
-    pub endpoint: String,
-
+    pub homeserver_url: String,
+    pub server_name: String,
+    pub as_token: String,
     pub hs_token: String,
+    pub device_id: String,
+    pub sender_localpart: String,
+    pub user_prefix: String,
+    pub room_alias_prefix: String,
+    pub namespaces: Namespaces,
 }

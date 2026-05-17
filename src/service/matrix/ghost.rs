@@ -1,4 +1,3 @@
-use anyhow::{Result, bail};
 use matrix_sdk::{
     AuthSession, Client, SessionMeta, SessionTokens, authentication::matrix::MatrixSession,
     config::RequestConfig,
@@ -11,6 +10,8 @@ use ruma::{
     serde::Raw,
 };
 use tracing::{error, info, instrument};
+
+use crate::error::{Error, Result};
 
 #[derive(Debug)]
 pub struct Ghost {
@@ -61,6 +62,8 @@ impl Ghost {
             device_id: Some(self.device_id.clone()),
             login_type: Some(register::LoginType::ApplicationService),
         });
+
+        // TODO(xylonx): manually exclude user exist error
         let response = self
             .client
             .send(request)
@@ -73,8 +76,10 @@ impl Ghost {
                 response_user_id = response.user_id.as_str(),
                 "Registered user is not equal to requested user id"
             );
-
-            bail!("Registered user is not equal to requested user id");
+            return Err(Error::UnmatchedId(
+                self.user_id.to_string(),
+                response.user_id.to_string(),
+            ));
         }
 
         Ok(())

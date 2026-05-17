@@ -1,9 +1,10 @@
-use anyhow::{Result, bail};
 use reqwest::{IntoUrl, Url, header};
 use serde::{Deserialize, de::DeserializeOwned};
 use tracing::{error, info};
 
 use schema::*;
+
+use crate::error::{Error, Result};
 
 pub mod schema {
     use reqwest::Url;
@@ -121,13 +122,13 @@ pub mod schema {
     #[serde_with::serde_as]
     #[derive(Debug, Clone, Serialize, Deserialize)]
     pub struct Event {
-        id: String,
+        pub id: String,
 
         #[serde_as(as = "serde_with::TimestampSecondsWithFrac<f64>")]
-        time: chrono::NaiveDateTime,
+        pub time: chrono::NaiveDateTime,
 
         #[serde(flatten)]
-        content: EventContent,
+        pub content: EventContent,
     }
 
     #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -283,18 +284,18 @@ impl Client {
             .json(&action)
             .send()
             .await?
+            .error_for_status()?
             .json::<Response<T>>()
             .await?;
 
         match resp.code {
             0 => Ok(resp.data),
             _ => {
-                error!(status = resp.status, "Error occurred when perform_action");
-                bail!(
-                    "Error occurred when performing action: err = {:?}, action = {:?}",
-                    resp.status,
-                    action
-                )
+                error!(resp.code, ?action, "Error occurred when perform_action");
+                Err(Error::HttpRequest(format!(
+                    "Error occurred when performing action: code = {:?}, action = {:?}",
+                    resp.code, action
+                )))
             }
         }
     }
@@ -315,7 +316,7 @@ impl Client {
 
         let action = Action::SendMessage(ActionSendMessage::Private { user_id, message });
         let data = self.perform_action::<Data>(action).await?;
-        info!(message_id = data.message_id, "Send message to private");
+        info!(data.message_id, "Send message to private");
         Ok(data.message_id)
     }
 
@@ -335,7 +336,7 @@ impl Client {
 
         let action = Action::SendMessage(ActionSendMessage::Group { group_id, message });
         let data = self.perform_action::<Data>(action).await?;
-        info!(message_id = data.message_id, "Send message to group");
+        info!(data.message_id, "Send message to group");
         Ok(data.message_id)
     }
 

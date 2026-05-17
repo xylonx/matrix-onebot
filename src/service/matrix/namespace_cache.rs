@@ -1,6 +1,7 @@
-use anyhow::Result;
 use regex::Regex;
 use ruma::api::appservice::{Namespace, Namespaces};
+
+use crate::error::{Error, Result};
 
 #[derive(Debug, Clone)]
 pub struct NamespacesCache {
@@ -16,7 +17,7 @@ pub struct NamespaceCache {
 }
 
 impl TryFrom<Namespace> for NamespaceCache {
-    type Error = anyhow::Error;
+    type Error = Error;
 
     fn try_from(value: Namespace) -> Result<Self> {
         Ok(Self {
@@ -27,7 +28,8 @@ impl TryFrom<Namespace> for NamespaceCache {
 }
 
 impl TryFrom<Namespaces> for NamespacesCache {
-    type Error = anyhow::Error;
+    type Error = Error;
+
     fn try_from(value: Namespaces) -> Result<Self> {
         Ok(Self {
             users: value

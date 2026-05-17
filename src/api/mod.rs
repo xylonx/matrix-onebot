@@ -1,8 +1,10 @@
 mod matrix;
 mod onebot;
+mod response;
 pub mod state;
 
-pub fn router(state: state::AppState) -> axum::Router {
-    let onebot11_router = onebot::v11::router();
-    axum::Router::new().merge(onebot11_router)
+pub fn router() -> axum::Router {
+    axum::Router::new()
+        .merge(matrix::router())
+        .merge(onebot::router())
 }

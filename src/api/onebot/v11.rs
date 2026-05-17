@@ -1,87 +1,103 @@
-use anyhow::Result;
-use axum::{
-    Extension, Router,
-    extract::{FromRequestParts, Request},
-    http::status,
-    middleware::{self, Next},
-    response::{ErrorResponse, IntoResponse, Response},
-    routing::post,
+use axum::response::{IntoResponse, Response};
+use dashmap::mapref::one::Ref;
+use ruma::OwnedUserId;
+use tracing::{instrument, warn};
+
+use crate::{
+    api::{onebot::AuthStateExtractor, state::AppState},
+    db::{
+        puppet::{get_puppet_by_mx_user_id, insert_puppet},
+        schema::{OnebotInstance, Puppet},
+    },
+    error::Result,
+    service::{
+        matrix::ghost::Ghost,
+        onebot::v11::schema::{Event, EventContent, EventMessage, EventMeta, EventNotice},
+    },
 };
-use tracing::{debug, error, info, instrument};
 
-use crate::{api::state::AppState, service::onebot::v11};
-
-#[derive(Debug, FromRequestParts)]
-struct AuthInstanceExtractor {
-    #[from_request(via(Extension))]
-    pub state: AppState,
-    // TODO(xylonx): onebot v11 instance
-}
-
-pub fn router() -> Router {
-    Router::new()
-        .route("/onebot/{id}/v11", post(handle_event))
-        .route_layer(middleware::from_fn(extract_instance_middleware))
-}
-
-async fn extract_instance_middleware(mut req: Request, next: Next) -> Response {
-    // TODO(xylonx): extract onebot instance from the instance id
-    todo!()
-}
-
-async fn handle_event(
-    AuthInstanceExtractor { state }: AuthInstanceExtractor,
-    body: String,
-) -> Result<Response, ErrorResponse> {
-    debug!(body = body, "Received OntBot11 HTTP Request");
-
-    let event = match serde_json::from_str::<v11::schema::Event>(&body) {
-        Ok(data) => data,
-        Err(e) => {
-            error!(error = e.to_string(), "Failed to parse onebot11 POST body");
-            return Err((status::StatusCode::BAD_REQUEST, "{}")
-                .into_response()
-                .into());
-        }
-    };
-
-    info!(
-        self_id = event.self_id,
-        time = event.time.to_string(),
-        "Received OntBot11 event"
-    );
-
+pub async fn handle_event(
+    AuthStateExtractor { state, auth }: AuthStateExtractor,
+    event: Event,
+) -> Result<Response> {
     match event.content {
-        v11::schema::EventContent::Meta(event) => handle_meta_event(state, event).await,
-        v11::schema::EventContent::Message(event) => handle_message_event(state, event).await,
-        v11::schema::EventContent::Notice(event) => handle_notice_event(state, event).await,
-        v11::schema::EventContent::Request => {
-            error!("Request event is not supported for onebot11 now");
-            // state
-            //     .matrix_appservice
-            //     .send_admin_message(format!(
-            //         "Request event is not supported for onebot11\n{:?}",
-            //         event
-            //     ))
-            //     .await;
+        EventContent::Meta(event) => handle_meta_event(state, auth.instance, event).await?,
+        EventContent::Message(event) => handle_message_event(state, auth.instance, event).await?,
+        EventContent::Notice(event) => handle_notice_event(state, auth.instance, event).await?,
+        EventContent::Request => {
+            warn!(?event, "Request event is not supported for onebot v11 now");
         }
     };
 
-    // (status::StatusCode::OK,).into_response()
-    Ok("{}".into_response())
+    Ok(().into_response())
 }
 
-#[instrument(skip(_state))]
-async fn handle_meta_event(_state: AppState, event: v11::schema::EventMeta) {
-    info!("received meta event: {:?}", event)
+#[instrument(skip(state))]
+async fn handle_meta_event(
+    state: AppState,
+    instance: OnebotInstance,
+    event: EventMeta,
+) -> Result<()> {
+    Ok(())
 }
 
-#[instrument(skip(_state))]
-async fn handle_message_event(_state: AppState, event: v11::schema::EventMessage) {
-    info!("received message event: {:?}", event)
+#[instrument(skip(state))]
+async fn handle_message_event(
+    state: AppState,
+    instance: OnebotInstance,
+    event: EventMessage,
+) -> Result<()> {
+    match event {
+        EventMessage::Private {
+            message_id,
+            raw_message,
+            user_id,
+            message,
+        } => {
+            let (puppet, ghost) = ensure_ghost_exist(&state, &instance, &user_id).await?;
+        }
+        EventMessage::Group {
+            message_id,
+            raw_message,
+            group_id,
+            user_id,
+            message,
+        } => {
+            let ob_uid = user_id.to_string();
+            let (puppet, ghost) = ensure_ghost_exist(&state, &instance, &ob_uid).await?;
+        }
+    }
+
+    Ok(())
 }
 
-#[instrument(skip(_state))]
-async fn handle_notice_event(_state: AppState, event: v11::schema::EventNotice) {
-    info!("received notice event: {:?}", event)
+#[instrument(skip(state))]
+async fn handle_notice_event(
+    state: AppState,
+    instance: OnebotInstance,
+    event: EventNotice,
+) -> Result<()> {
+    Ok(())
+}
+
+async fn ensure_ghost_exist<'a>(
+    state: &'a AppState,
+    instance: &OnebotInstance,
+    ob_id: &str,
+) -> Result<(Puppet, Ref<'a, OwnedUserId, Ghost>)> {
+    let mx_id = state
+        .matrix_appservice
+        .puppet_mx_user_id(&instance, ob_id)?;
+
+    let ghost = state.matrix_appservice.new_ghost(&mx_id).await?;
+    match get_puppet_by_mx_user_id(&state.pool, &mx_id).await? {
+        Some(user) => Ok((user, ghost)),
+        None => {
+            // User does not exist. Register it first
+            ghost.register().await?;
+            // Then insert the puppet mapping
+            let puppet = insert_puppet(&state.pool, &mx_id, &instance.platform, ob_id).await?;
+            Ok((puppet, ghost))
+        }
+    }
 }

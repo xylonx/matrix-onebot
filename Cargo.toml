@@ -4,7 +4,6 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-anyhow = "1.0.102"
 axum = { version = "0.8.8", features = ["macros"] }
 axum-extra = { version = "0.12.6", features = ["typed-header"] }
 chrono = { version = "0.4.44", features = ["serde"] }
@@ -19,7 +18,7 @@ ruma-client = "0.17.0"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.149"
 serde_with = { version = "3.17.0", features = ["chrono"] }
-sqlx = { version = "0.8.6", features = ["postgres", "chrono", "runtime-tokio"] }
+sqlx = { version = "0.8.6", features = ["postgres", "chrono", "runtime-tokio", "uuid"] }
 thiserror = "2.0.18"
 tokio = { version = "1.50.0", features = ["macros", "rt-multi-thread", "signal", "time", "tracing"] }
 tower = "0.5.3"
@@ -27,3 +26,5 @@ tower-http = { version = "0.6.8", features = ["cors", "timeout", "trace"] }
 tracing = "0.1.44"
 tracing-appender = "0.2.4"
 tracing-subscriber = { version = "0.3.22", features = ["env-filter"] }
+url = "2.5.8"
+uuid = { version = "1.23.1", features = ["serde", "v4"] }

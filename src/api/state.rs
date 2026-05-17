@@ -2,7 +2,7 @@ use std::{ops::Deref, sync::Arc};
 
 use axum::{Extension, extract::FromRequestParts};
 
-use crate::service::matrix::MatrixAppService;
+use crate::{error::Error, service::matrix::MatrixAppService};
 
 #[derive(Debug, Clone)]
 pub struct AppState(Arc<AppStateInner>);
@@ -35,6 +35,7 @@ pub struct AppStateInner {
 }
 
 #[derive(Debug, FromRequestParts)]
+#[from_request(rejection(Error))]
 pub struct StateExtractor {
     #[from_request(via(Extension))]
     pub state: AppState,
